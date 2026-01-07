@@ -1,0 +1,504 @@
+#author: sibby45
+#this was coded in a day and improved in two days so expect messy code
+#feel free to do anything with this script
+#NOTE: This entire script was *NOT* vibecoded
+#Algorithm used: Greedy Backtracking (Informed) Search
+#This script will run for a while if a solution does not exist/is extremely hard to find
+import sys
+
+#-------------------boardSolverObjects.py-------------------
+# Used to represent empty spaces on the board
+class ValidTile:
+
+    def canUseTile(self):
+        return True
+    
+    def __str__(self):
+        return "."
+
+
+#Only used to represent shard pieces inserted into the shard list (not used on the board itself)
+class InvalidTile:
+    def canUseTile(self):
+        return False
+    
+    def __str__(self):
+        return "#"
+
+
+#Used to represent shard pieces on the board
+class ShardTile:
+    def __init__(self, shardId):
+        #Shard ID is assigned based on order of input
+        #(e.g. A for first shard, B for second shard, etc.)
+        self.shardId = shardId
+
+    def canUseTile(self):
+        return False
+
+    #e.g. 0 -> A, 1 -> B, 2 -> C
+    def __str__(self):
+        return chr(ord('A') + self.shardId)
+    
+
+#Cursor to track current position on the board    
+class BoardCursor:
+    def __init__(self, row, column):
+        self.row = row
+        self.column = column
+
+    def getRow(self):
+        return self.row
+    
+    def getColumn(self):
+        return self.column
+    
+    def setPosition(self, row, column):
+        self.row = row
+        self.column = column
+
+    def moveRight(self):
+        self.column += 1
+
+
+#Converts a multiline string input
+def parseInputString(inputString):
+    cells = []
+    lines = inputString.splitlines()
+
+    #Starts with large values to find the minimum x and y coordinates
+    min_x = min_y = float('inf')
+
+    #Iteration
+    for y, line in enumerate(lines):
+        for x, char in enumerate(line):
+            #If the character inserted is '#', record its coordinates
+            if char == '#':
+                cells.append((x, y))
+                #Keeps track of the leftmost and topmost coordinates
+                min_x = min(min_x, x)
+                min_y = min(min_y, y)
+
+    #Normalises the coordinates so that the top-left corner is at (0,0)
+    normalised_cells = [(x - min_x, y - min_y) for x, y in cells]
+
+    return normalised_cells
+
+
+#Converts a shard (list of (x,y) coordinates) back to an ASCII string
+def shardToString(shard):
+    if not shard:
+        return ""
+
+    #Determine the width and height of the shard
+    max_x = max(x for x, y in shard)
+    max_y = max(y for x, y in shard)
+
+    #Creates an empty grid
+    grid = [['.' for _ in range(max_x + 1)] for _ in range(max_y + 1)]
+
+    #Fills in '#' for each coordinate in the shard
+    for x, y in shard:
+        grid[y][x] = '#'
+
+    #Joins each row into a string, then joins all rows with newlines to form the final ASCII representation
+    ascii_rows = []
+    for row in grid:
+        ascii_rows.append(''.join(row))
+    return '\n'.join(ascii_rows)
+
+
+
+
+
+#-------------------boardSolver.py-------------------
+#Example of a hardcoded shard set that is solvable
+def grabHardcodedShards():
+    hardcodedList = []
+    hardcodedList.append((0, [(0,0),(1,0),(2,0),(3,0),(0,1),(1,1),(2,1),(3,1)]))
+    hardcodedList.append((1, [(0,0),(1,0),(1,1),(1,2)]))                          
+    hardcodedList.append((2, [(0,0),(0,1),(0,2),(1,2)]))                          
+    hardcodedList.append((3, [(0,0),(1,0),(0,1)]))                                
+    hardcodedList.append((4, [(0,0)]))                                            
+    hardcodedList.append((5, [(0,0),(1,0),(0,1),(1,1)]))                          
+    hardcodedList.append((6, [(0,0)]))                                            
+    hardcodedList.append((7, [(0,0),(1,0),(1,1)]))                                
+    hardcodedList.append((8, [(1,0),(0,1),(1,1)]))                                
+    hardcodedList.append((9, [(1,0),(1,1),(0,2),(1,2),(2,2)]))                     
+    hardcodedList.append((10, [(0,0),(1,0)]))                                      
+    hardcodedList.append((11, [(0,0),(1,0),(2,0),(0,1),(2,1)]))                     
+    hardcodedList.append((12, [(1,0),(2,0),(1,1),(0,2),(1,2)]))                    
+    hardcodedList.append((13, [(0,0)]))
+    hardcodedList.append((14, [(0,0)]))
+    hardcodedList.append((15, [(0,0)]))
+    hardcodedList.append((16, [(0,0)]))
+    hardcodedList.append((17, [(0,0)]))
+    hardcodedList.append((18, [(0,0)]))
+    hardcodedList.append((19, [(0,0)]))
+    hardcodedList.append((20, [(0,0)]))
+    
+    return hardcodedList
+
+class BoardSolver:
+
+    #Static method to count number of tiles in a shard
+    @staticmethod
+    def shardTileCount(shard):
+        return len(shard)
+
+
+    #Solver function (Computes a solution for the board and any given shards)
+    ##Default shardList is the hardcoded list from grabHardcodedShards()
+    ###Board size is defaulted to 7x7
+    def solveBoard(self, shardList=grabHardcodedShards()):
+
+        shardList = sorted(shardList, key=lambda s: len(s[1]), reverse=True) #Sorts shards by tile count (largest to smallest)
+
+        #Initialisation
+        board = self.createBoard(boardSize)
+        shardsPlaced = 0
+        cursor = BoardCursor(0,0)
+        #Entries: (shardId, shard, row, column)
+        placementStack = []
+        success = False
+
+        #Main solving loop
+        while not success:
+            #Grab current shard to place
+            shardId, currentShard = shardList[shardsPlaced] 
+
+            #Attempt to place shard on board
+            if self.canPlaceShard(currentShard, board, cursor):
+                #Placement successful
+                self.placeShard(currentShard, shardId, board, cursor)
+                
+                #Remembers placement in case backtracking is necessary
+                placementStack.append((shardId, currentShard, cursor.getRow(), cursor.getColumn()))
+
+                #Moves to next shard
+                shardsPlaced += 1
+                cursor.setPosition(0,0)
+
+                #Solution found, exit loop
+                if shardsPlaced == len(shardList):
+                    success = True
+                    return success, board
+
+            #Invalid placement, move cursor
+            else:
+                cursor.moveRight()
+                if cursor.getColumn() >= boardSize: #Moves down a row
+                    cursor.setPosition(cursor.getRow() + 1, 0)
+
+                #If cursor goes out of bounds in both directions, need to backtrack
+                if cursor.getRow() >= boardSize:
+
+                    #Fetch the last successful placement (if it exists)
+                    if placementStack:
+                        shardId, shardsPlaced = self.backtrack(placementStack, board, cursor, shardsPlaced, boardSize)
+                    
+                    #No previous placements to backtrack to, no solution exists
+                    else:
+                        print("No solution exists for the given shards on this board. \n")
+                        return success, None
+
+        #Fallback return
+        return success, board
+
+
+    #Function to find all possible solutions for the board and any given shards
+    ##Default shardList is the hardcoded list from grabHardcodedShards()
+    def findMultipleSolutions(self, shardList=grabHardcodedShards()):
+        
+        
+        if len(shardList) > 15:
+            for i in range(14, len(shardList)):
+                #Truncates the shard list to the first 14 shards plus the current shard being tested
+                truncatedShardList = shardList[:14] + [shardList[i]]
+                print(f"Solving with shard {chr(ord('A') + shardList[i][0])} used...")
+                
+                success, board = self.solveBoard(truncatedShardList)
+                
+                if success:
+                    print(f"Solution found with shard {chr(ord('A') + shardList[i][0])} used: ")
+                    self.printBoard(board, boardSize)
+                    print()
+        
+        #Fallback validation
+        else:
+            print("Fallback activated.")
+            success, board = self.solveBoard(shardList)
+            if success:
+                print("Solution found:")
+                self.printBoard(board, boardSize)
+                print()
+
+
+    #Function to initialize an empty board (starts with all ValidTiles)
+    def createBoard(self, boardSize):
+        #Starts empty
+        board = []
+
+        for _ in range(boardSize):
+            row = []
+            for _ in range(boardSize):
+                row.append(ValidTile())
+            board.append(row)
+
+        return board
+
+
+    #Function to take and process user input for shard patterns
+    def inputShards(self):
+
+        hardLimit = 26
+        softLimit = 15
+        shardList = []
+        multiSolverMode = False
+        placementFinished = False
+        while not placementFinished:
+
+            menu = (
+                "Please select an option:\n"
+                "1 to enter a shard pattern (max 15)\n"
+                "2 to undo the last shard pattern placed\n"
+                "3 to finish placement and solve the board\n"
+                "4 to remove all shard patterns and start over\n"
+                "5 to view current shard patterns\n"
+                "-1 to exit the program\n"
+                f"Number of shards entered: {len(shardList)}"
+            )
+            print(menu)
+            try: 
+                selection = int(input("Enter selection: "))
+
+                #Selection handling
+                if selection == 1:
+                    #Cannot place more than 26 shards
+                    if len(shardList) >= hardLimit:
+                        print("Placement exceeds limit. Please remove a shard. \n")
+                        continue
+                    if len(shardList) == softLimit:
+                        print("Only 15 shards are allowed to be placed on the board. \n"
+                              "This will turn the solver into a multi-solution solver, \n"
+                              "where each shard from the 15th onward will be considered separately. \n"
+                              "Are you sure you want to continue? (y/n or yes/no): \n ")
+                        
+                        confirmation = input().strip().lower()
+                        if confirmation not in ('y', 'yes') :
+                            print("Shard placement cancelled. \n")
+                            continue
+                        else:
+                            print("Continuing with multi-solution solver... \n")
+                            multiSolverMode = True
+
+                    print("""Enter shard pattern as a string of '.' and '#' characters. ('.' is to indicate an empty space, '#' is to indicate a filled space) \n
+                    Type END on a new line to finish, UNDO to undo the last line or CANCEL to cancel entering a shard pattern: """)
+                    lines = []
+
+                    entryCancelled = False
+                    while not entryCancelled:
+                        #Rejects line input if it does not contain either only '.' or '#', or END or UNDO or CANCEL
+                        line = input().strip().upper()
+                        if line == "END":
+                            break
+                        
+                        elif line == "UNDO":
+                            if lines:
+                                print("Undoing last entered line...")
+                                lines.pop()
+                            else:
+                                print("No lines to undo. Please try again.")
+                            continue
+
+                        elif line == "CANCEL":
+                            print("Cancelling shard pattern entry. \n")
+                            lines = []
+                            entryCancelled = True
+                            break
+
+                        elif not all(char in ('.', '#') for char in line):
+                            print("Invalid characters detected. Discarding last entered line. Please try again.")
+                            continue
+
+                        lines.append(line)
+
+                    shardInputString = "\n".join(lines).strip()
+
+
+                    parsedShard = parseInputString(shardInputString)
+                    shardId = len(shardList) #Assigns shard ID based on current number of shards placed
+                    
+                    #Validation for empty shard pattern
+                    if not parsedShard:
+                        print("Shard pattern not saved. \n")
+                    else:
+                        shardList.append((shardId, parsedShard))
+                        print(f"Shape inserted: \n{shardToString(parsedShard)} \n")
+
+
+                #Undoes last shard placement
+                elif selection == 2:
+                    if not shardList: #List of shards to place is empty
+                        print("No shards to remove. \n")
+                    else:
+                        shardId, removedShard = shardList.pop()
+                        print(f"Removed last placed shard: \n{shardToString(removedShard)} \n")
+                        if len(shardList) == softLimit:
+                            print("Returning to single-solution solver... \n")
+                            multiSolverMode = False
+
+
+                #Activates solving process
+                elif selection == 3:
+                    if not shardList:
+                        print("You placed nothing. \n")
+                    else:
+                        print("Solving...")
+                        placementFinished = True
+
+
+                #Clears all placed shards
+                elif selection == 4:
+                    shardList.clear()
+                    print("All shard patterns removed. \n")
+
+
+                #Displays current shard patterns
+                elif selection == 5:
+                    if not shardList:
+                        print("No shards placed yet. \n")
+                    else:
+                        print("Current shard patterns:")
+                        for shardId, shard in shardList:
+                            print(f"Shard {chr(ord('A') + shardId)}:\n{shardToString(shard)}\n")
+
+                #Exits program entirely
+                elif selection == -1:
+                    print("Exiting program.")
+                    sys.exit()
+
+                #Input validation
+                else:
+                    print("Invalid selection. Please try again. \n")
+
+            #Exception handling
+            except ValueError:
+                print("Invalid input. Please enter a valid number. \n")
+
+            except Exception as e:
+                print(f"An error occurred. Please try again. \n Exception: {e}")
+                
+        return shardList, multiSolverMode
+
+
+    #Places a shard on the board at the cursor position
+    def placeShard(self, shard, shardId, board, cursor):
+        for dx, dy in shard:
+            x = cursor.getColumn() + dx
+            y = cursor.getRow() + dy
+            board[y][x] = ShardTile(shardId)
+
+
+    #Removes a shard from the board at the cursor position
+    def removeShard(self, shard, board, cursor):
+        for dx, dy in shard:
+            x = cursor.getColumn() + dx
+            y = cursor.getRow() + dy
+            board[y][x] = ValidTile()
+
+
+    #Checks if a shard can be placed at the cursor position
+    def canPlaceShard(self, shard, board, cursor):
+        for dx, dy in shard:
+            x = cursor.getColumn() + dx
+            y = cursor.getRow() + dy
+
+            #Checks the board boundaries
+            if x < 0 or x >= len(board) or y < 0 or y >= len(board):
+                return False
+            
+            if not isinstance(board[y][x], ValidTile):
+                return False
+        
+        return True
+
+    def backtrack(self, placementStack, board, cursor, shardsPlaced, boardSize):
+        #Obtains the previous shard placement
+        shardId, previousShard, row, column = placementStack.pop()
+    
+        #Removes the previous shard from the board
+        self.removeShard(previousShard, board, BoardCursor(row, column))
+    
+        #Backtracks to the previous shard
+        shardsPlaced -= 1
+
+        #Moves cursor to next position after previous placement
+        nextColumn = column + 1
+        nextRow = row
+
+        if nextColumn >= boardSize:
+            nextColumn = 0
+            nextRow += 1
+
+        if nextRow >= boardSize:
+            pass
+        else:
+            cursor.setPosition(nextRow, nextColumn)
+
+        return shardId, shardsPlaced
+
+
+    #Prints the board to the console
+    def printBoard(self, board, boardSize):
+        for i in range(boardSize):
+            for j in range(boardSize):
+                print(board[i][j], end=" ")
+            print()
+
+
+def continuePrompt():
+    attemptAgain = True
+    
+    while attemptAgain:
+        response = input("Would you like to continue? (y/n or yes/no): ").strip().lower()
+        if response == 'y' or response == 'yes':
+            print("Continuing program... \n")
+            break
+        
+        elif response == 'n' or response == 'no':
+            attemptAgain = False
+            print("Exiting program.")
+        else:
+            print("Invalid input. Please enter 'y' or 'n', or 'yes' or 'no'. \n")
+
+    return attemptAgain
+
+def runScript():
+    boardSolver = BoardSolver()
+    # print("Hardcoded solving initiated...") #hardcoded variant
+    # multiSolverMode = True #hardcoded variant
+    shardList, multiSolverMode = boardSolver.inputShards()
+    
+    if not multiSolverMode:
+        success, board = boardSolver.solveBoard(shardList)
+        # success, board = boardSolver.solveBoard() #hardcoded variant
+        if success:
+            print("Solution found:")
+            boardSolver.printBoard(board, boardSize)
+            print()
+    else:
+        boardSolver.findMultipleSolutions(shardList) 
+        # boardSolver.findMultipleSolutions() #Hardcoded shard list variant
+
+
+#Main execution
+#Hardcoded board size, change if board size ever needs to be changed
+boardSize = 7
+runScript()
+#Prompt user to try again after solving
+tryAgain = True
+while tryAgain:
+    tryAgain = continuePrompt()
+    if tryAgain:
+        runScript()
